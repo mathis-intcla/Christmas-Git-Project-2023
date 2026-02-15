@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scraping Immobilier</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 0; padding: 20px; background-color: #f4f4f4; }
+        .container { max-width: 1200px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        h1 { text-align: center; color: #333; }
+        form { margin-bottom: 20px; display: flex; gap: 10px; justify-content: center; }
+        input[type="text"] { padding: 10px; width: 300px; font-size: 16px; border: 1px solid #ddd; border-radius: 4px; }
+        button { padding: 10px 20px; background-color: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+        button:hover { background-color: #0056b3; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 12px; border: 1px solid #ddd; text-align: left; }
+        th { background-color: #f8f9fa; }
+        tr:nth-child(even) { background-color: #f9f9f9; }
+        .loading { text-align: center; display: none; margin-top: 20px; }
+        .download-btn { display: none; margin-top: 20px; background-color: #28a745; }
+        .download-btn:hover { background-color: #218838; }
+        .network-tag { padding: 4px 8px; border-radius: 4px; font-size: 0.9em; }
+        .network-indep { background-color: #d4edda; color: #155724; }
+        .network-other { background-color: #fff3cd; color: #856404; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Scraping Agents Immobiliers</h1>
+
+        <form id="searchForm">
+            <input type="text" id="city" placeholder="Entrez une ville (ex: Lyon)" required>
+            <button type="submit">Rechercher</button>
+        </form>
+
+        <div id="loading" class="loading">Recherche en cours... (Cela peut prendre quelques secondes)</div>
+
+        <button id="downloadBtn" class="download-btn">Télécharger CSV</button>
+
+        <table id="resultsTable" style="display: none;">
+            <thead>
+                <tr>
+                    <th>Nom / Agence</th>
+                    <th>Site Web</th>
+                    <th>Téléphone</th>
+                    <th>Email</th>
+                    <th>Ville</th>
+                    <th>Réseau</th>
+                    <th>Score Digital</th>
+                    <th>Social</th>
+                    <th>Activité</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
+    </div>
+
+    <script>
+        let currentAgents = [];
+
+        document.getElementById('searchForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const city = document.getElementById('city').value;
+            const loading = document.getElementById('loading');
+            const table = document.getElementById('resultsTable');
+            const tbody = table.querySelector('tbody');
+            const downloadBtn = document.getElementById('downloadBtn');
+
+            loading.style.display = 'block';
+            table.style.display = 'none';
+            downloadBtn.style.display = 'none';
+            tbody.innerHTML = '';
+
+            try {
+                const response = await fetch('/scrape', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ city: city })
+                });
+
+                if (!response.ok) throw new Error('Erreur réseau');
+
+                currentAgents = await response.json();
+
+                if (currentAgents.length === 0) {
+                    alert("Aucun résultat trouvé.");
+                    loading.style.display = 'none';
+                    return;
+                }
+
+                currentAgents.forEach(agent => {
+                    const tr = document.createElement('tr');
+                    const isIndep = agent.Reseau === 'Indépendant';
+                    const networkClass = isIndep ? 'network-indep' : 'network-other';
+
+                    tr.innerHTML = `
+                        <td>${agent['Nom Prénom'] || agent['Agence']}</td>
+                        <td><a href="${agent['Site Web']}" target="_blank">Lien</a></td>
+                        <td>${agent['Telephone']}</td>
+                        <td>${agent['Email']}</td>
+                        <td>${agent['Ville']}</td>
+                        <td><span class="network-tag ${networkClass}">${agent['Reseau']}</span></td>
+                        <td>${agent['Score Digital']}</td>
+                        <td>${agent['Lien Profil']}</td>
+                        <td>${agent['Activite']}</td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+
+                table.style.display = 'table';
+                downloadBtn.style.display = 'block';
+
+            } catch (err) {
+                alert('Une erreur est survenue: ' + err.message);
+            } finally {
+                loading.style.display = 'none';
+            }
+        });
+
+        document.getElementById('downloadBtn').addEventListener('click', async () => {
+            if (currentAgents.length === 0) return;
+
+            // Generate CSV locally to be faster
+            const headers = Object.keys(currentAgents[0]);
+            const rows = currentAgents.map(agent => headers.map(header => JSON.stringify(agent[header])).join(';'));
+            const csvContent = [headers.join(';')].concat(rows).join('\n');
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', 'agents_resultats.csv');
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        });
+    </script>
+</body>
+</html>
